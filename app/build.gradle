@@ -32,5 +32,4 @@ buildTypes {
 
 }
 
-dependencies {
-}
+dependencies {}
