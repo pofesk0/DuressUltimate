@@ -5,6 +5,10 @@ import android.text.method.LinkMovementMethod;
 import android.app.PendingIntent;
 import android.os.UserManager;
 import java.io.File;
+import android.app.Dialog;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.widget.EditText;
 import android.content.pm.ApplicationInfo;
 import android.content.Intent;
 import android.content.pm.PackageInstaller;
@@ -72,6 +76,8 @@ public class MainActivity extends Activity {
 
 	private static boolean WasRead=false;
 
+	private boolean WasRedRead=false;
+
 	private static final String SECRET_CODE_HASH = "secret_code_hash";
 
 	private static final String SECRET_CODE_SALT = "secret_code_salt";
@@ -93,6 +99,88 @@ public class MainActivity extends Activity {
         android.content.pm.PackageManager.DONT_KILL_APP
     );
 	}
+
+    private void showHelloDuressWarning() {
+		if (!WasRedRead) {
+			WasRedRead = true;
+		} else {
+			return;
+		}
+		if (!new java.io.File(getFilesDir(), "first_run_done").exists()) {
+        boolean ru = "ru".equals(Locale.getDefault().getLanguage());
+        String message = ru
+                ? """
+                Это приложение реализует триггер Duress Password при вводе пароля определенной длины, а ещё при попытке его обойти. Поэтому если приложение даже случайно будет остановлено системой или безопасным режимом или в случае любого сбоя выполнения его сервиса, вы потеряете все данные при вводе любого неверного пароля, ПИН-кода, или графического ключа. Вы можете случайно потерять данные просто если на телефоне закончится оперативная память и система решит остановить приложение. Используйте это приложение только если не храните ничего важного. Используйте это приложение только если у вас на экране блокировки стоит пароль, ведь ПИН-код и графический ключ им не поддерживаются и их любой неверный ввод вне зависимости от длины приведет к сбросу данных. Если вы хотите же чтобы сброс сработал при нужной длине, отключите отпечаток лицо и прочую биометрическую разблокировку на вашем устройстве, чтобы никто и ничто не могло вас заставить обойти возможность стирать данные.
+                Шанс случайного сброса данных ниже у клавиатур, так как они имеют видимый интерфейс, и вы увидите если они упадут или поменяются, так что перед тем как перейти в приложение вы можете ознакомиться с альтернативным проектом с похожей защитой от обхода, но в виде клавиатуры: https://github.com/SecureSimpleKeyboard/SecureSimpleKeyboard/
+
+                Введите текст "я прочитал и не боюсь случайно потерять данные" в поле ввода:"""
+                : """
+                This app implements a Duress Password trigger when a password of a certain length is entered, and also when there is an attempt to bypass it. Therefore, if the app is even accidentally stopped by the system or by safe mode, or in case of any failure in the execution of its service, you will lose all data upon entering any wrong password, PIN code, or pattern. You can accidentally lose data simply if the phone runs out of RAM and the system decides to stop the app. Use this app only if you do not store anything important. Use this app only if you have a password set on your lock screen, because PIN code and pattern are not supported by it, and any wrong entry of them, regardless of length, will lead to a data wipe. If you want the wipe to be triggered at the required length, disable fingerprint, face, and other biometric unlock on your device, so that no one and nothing can force you to bypass the ability to erase data.
+                The chance of an accidental data wipe is lower with keyboards, since they have a visible interface, and you will see if they crash or get changed, so before proceeding to the app you can check out an alternative project with similar bypass protection, but in the form of a keyboard: https://github.com/SecureSimpleKeyboard/SecureSimpleKeyboard/
+
+                Type the text "I have read and am not afraid of accidentally losing data" into the input field:""";
+
+        String phrase = message.split("\"")[1]; // фраза в кавычках из самого текста
+
+        TextView text = new TextView(this);
+        text.setAutoLinkMask(Linkify.WEB_URLS);
+        text.setText(message);
+        text.setTextColor(Color.RED);
+        text.setLinkTextColor(Color.WHITE);
+        text.setTextSize(16);
+
+        TextView title = new TextView(this);
+        title.setText(ru ? "Внимание!" : "Warning!");
+        title.setTextColor(Color.RED);
+        title.setTextSize(24);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setGravity(Gravity.CENTER);
+
+        EditText input = new EditText(this);
+        input.setTextColor(Color.WHITE);
+
+        Button ok = new Button(this);
+        ok.setText(ru ? "ОК" : "OK");
+        ok.setTextColor(Color.BLACK);
+        ok.setBackgroundColor(Color.RED);
+
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        int pad = (int) (20 * getResources().getDisplayMetrics().density);
+        layout.setPadding(pad, pad, pad, pad);
+        layout.addView(title);
+        layout.addView(text);
+        layout.addView(input);
+        layout.addView(ok);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(layout);
+
+        Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        dialog.setContentView(scroll);
+        dialog.setCancelable(false);
+
+        Window window = dialog.getWindow();
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        window.setBackgroundDrawable(new ColorDrawable(Color.BLACK));
+        WindowManager.LayoutParams lp = window.getAttributes();
+        lp.gravity = Gravity.CENTER;
+        lp.y = 0;
+        window.setAttributes(lp);
+
+        ok.setOnClickListener(v -> {
+            if (input.getText().toString().trim().equalsIgnoreCase(phrase)) {
+                getPackageManager().setComponentEnabledSetting(new ComponentName(MainActivity.this, MyDeviceAdminReceiver.class), PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP);
+				new java.io.File(getFilesDir(), "first_run_done").mkdir();        
+				dialog.dismiss();
+            } else {
+                input.setError(phrase);
+            }
+        });
+
+        dialog.show();
+    }}
 	
 	private String generateRandom5DigitCode() {
     SecureRandom random = new SecureRandom();
@@ -399,6 +487,7 @@ public class MainActivity extends Activity {
         }
         
 		if (!readIntro) {
+			showHelloDuressWarning();
 			text.setText(isEn() ? TEXT_INTRO_EN : TEXT_INTRO);
 			Linkify.addLinks(text, Linkify.WEB_URLS);
 			text.setMovementMethod(LinkMovementMethod.getInstance());
