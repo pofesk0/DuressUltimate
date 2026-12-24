@@ -35,8 +35,6 @@ import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 
 public class MyAccessibilityService extends AccessibilityService {
-
-	private boolean lock = true;
 	
 	private BroadcastReceiver usbReceiver;
 	  
@@ -70,8 +68,6 @@ public class MyAccessibilityService extends AccessibilityService {
 			UserManager userManager = (UserManager) getSystemService(Context.USER_SERVICE);
 			KeyguardManager keyguardManager = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
 			if (userManager == null || !userManager.isUserUnlocked() || keyguardManager == null || (!keyguardManager.isDeviceSecure() && android.os.SystemClock.elapsedRealtime() < 140_000)) wiper.isBootWipe(this);						
-			SharedPreferences prefs = getApplicationContext().createDeviceProtectedStorageContext().getSharedPreferences("prefs", MODE_PRIVATE);
-            lock = dpm.getCurrentFailedPasswordAttempts() > CryptoManager.getInt(prefs, CryptoManager.BFU_ALIAS, "counter", 0);                         		
 			StartSilentKeepAlive();
 		} else {
 			PENDING_ADMIN_TO_START_FGS = 1;
@@ -117,13 +113,12 @@ public class MyAccessibilityService extends AccessibilityService {
     }
 
     private void setWipeLimit(int limit) {
-        try {
-			if (lock) limit = 1; 
+        try {			
 			DevicePolicyManager dpm = (DevicePolicyManager) getSystemService(Context.DEVICE_POLICY_SERVICE);            			
+			if (limit == 1) limit += dpm.getCurrentFailedPasswordAttempts();			
 			ComponentName adminName = new ComponentName(this, MyDeviceAdminReceiver.class);
             dpm.setMaximumFailedPasswordsForWipe(adminName, limit);
-			SharedPreferences prefs = getApplicationContext().createDeviceProtectedStorageContext().getSharedPreferences("prefs", MODE_PRIVATE);            
-			if (!lock) CryptoManager.putInt(prefs, CryptoManager.BFU_ALIAS, "counter", dpm.getCurrentFailedPasswordAttempts());
+			SharedPreferences prefs = getApplicationContext().createDeviceProtectedStorageContext().getSharedPreferences("prefs", MODE_PRIVATE);            			
         } catch (Throwable ignored) {} 
     }
 
@@ -156,8 +151,6 @@ public class MyAccessibilityService extends AccessibilityService {
 
 		if (PENDING_ADMIN_TO_START_FGS == 1) {
 			PENDING_ADMIN_TO_START_FGS = 0;
-			SharedPreferences p1 = getApplicationContext().createDeviceProtectedStorageContext().getSharedPreferences("prefs", MODE_PRIVATE);
-            lock = dpm.getCurrentFailedPasswordAttempts() > CryptoManager.getInt(p1, CryptoManager.BFU_ALIAS, "counter", 0);                         					
 			StartSilentKeepAlive();
 		}
         
@@ -278,8 +271,8 @@ public class MyAccessibilityService extends AccessibilityService {
     }
 
     @Override
-    public void onInterrupt() {
-        
+    public void onInterrupt() {	
+		setWipeLimit(1);
     }
     
     private boolean isSystemPasswordHiddenOrCovered() {
